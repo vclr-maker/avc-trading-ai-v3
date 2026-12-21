@@ -1,0 +1,52 @@
+
+ //@version=6
+strategy("AVC Trading AI - EMA RSI MACD ATR", overlay=true, initial_capital=10000, default_qty_type=strategy.fixed, default_qty_value=1)
+
+// Inputs
+emaFastLen = input.int(20, "EMA Fast")
+emaSlowLen = input.int(50, "EMA Slow")
+rsiLen = input.int(14, "RSI Length")
+atrLen = input.int(14, "ATR Length")
+atrSL = input.float(1.5, "ATR Stop Multiplier")
+atrTP = input.float(2.0, "ATR Target Multiplier")
+
+// Indicators
+emaFast = ta.ema(close, emaFastLen)
+emaSlow = ta.ema(close, emaSlowLen)
+rsiValue = ta.rsi(close, rsiLen)
+[macdLine, signalLine, hist] = ta.macd(close, 12, 26, 9)
+atrValue = ta.atr(atrLen)
+
+// Entry conditions
+buySignal = ta.crossover(emaFast, emaSlow) and rsiValue > 50 and macdLine > signalLine
+sellSignal = ta.crossunder(emaFast, emaSlow) and rsiValue < 50 and macdLine < signalLine
+
+// Entries
+if buySignal
+    strategy.entry("BUY", strategy.long)
+
+if sellSignal
+    strategy.entry("SELL", strategy.short)
+
+// ATR stop and target
+if strategy.position_size > 0
+    strategy.exit("BUY EXIT", "BUY",
+         stop=strategy.position_avg_price - atrValue * atrSL,
+         limit=strategy.position_avg_price + atrValue * atrTP)
+
+if strategy.position_size < 0
+    strategy.exit("SELL EXIT", "SELL",
+         stop=strategy.position_avg_price + atrValue * atrSL,
+         limit=strategy.position_avg_price - atrValue * atrTP)
+
+// Visuals
+plot(emaFast, "EMA 20", color=color.orange)
+plot(emaSlow, "EMA 50", color=color.blue)
+
+plotshape(buySignal, title="BUY", style=shape.labelup,
+     location=location.belowbar, color=color.green,
+     text="BUY", textcolor=color.white)
+
+plotshape(sellSignal, title="SELL", style=shape.labeldown,
+     location=location.abovebar, color=color.red,
+     text="SELL", textcolor=color.white)
