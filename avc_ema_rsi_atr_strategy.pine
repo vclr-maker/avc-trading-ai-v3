@@ -1,0 +1,35 @@
+//@version=6
+strategy("AVC EMA + RSI + ATR (Educational)", overlay=true, initial_capital=10000, commission_type=strategy.commission.percent, commission_value=0.05, pyramiding=0, process_orders_on_close=true)
+
+fastLen = input.int(20, "EMA hızlı", minval=1)
+slowLen = input.int(50, "EMA yavaş", minval=2)
+rsiLen = input.int(14, "RSI periyodu", minval=2)
+rsiLong = input.float(55, "Alış RSI eşiği", minval=1, maxval=99)
+rsiShort = input.float(45, "Satış RSI eşiği", minval=1, maxval=99)
+atrLen = input.int(14, "ATR periyodu", minval=1)
+atrStop = input.float(1.5, "Stop ATR katsayısı", minval=0.1, step=0.1)
+atrTarget = input.float(2.0, "Hedef ATR katsayısı", minval=0.1, step=0.1)
+
+emaFast = ta.ema(close, fastLen)
+emaSlow = ta.ema(close, slowLen)
+rsiValue = ta.rsi(close, rsiLen)
+atrValue = ta.atr(atrLen)
+[macdLine, signalLine, _] = ta.macd(close, 12, 26, 9)
+
+longCondition = ta.crossover(emaFast, emaSlow) and rsiValue > rsiLong and macdLine > signalLine
+shortCondition = ta.crossunder(emaFast, emaSlow) and rsiValue < rsiShort and macdLine < signalLine
+
+if longCondition and barstate.isconfirmed
+    strategy.entry("BUY", strategy.long, alert_message="AVC BUY signal")
+if shortCondition and barstate.isconfirmed
+    strategy.entry("SELL", strategy.short, alert_message="AVC SELL signal")
+
+if strategy.position_size > 0
+    strategy.exit("BUY EXIT", "BUY", stop=strategy.position_avg_price - atrValue * atrStop, limit=strategy.position_avg_price + atrValue * atrTarget)
+if strategy.position_size < 0
+    strategy.exit("SELL EXIT", "SELL", stop=strategy.position_avg_price + atrValue * atrStop, limit=strategy.position_avg_price - atrValue * atrTarget)
+
+plot(emaFast, "EMA 20", color=color.teal, linewidth=2)
+plot(emaSlow, "EMA 50", color=color.orange, linewidth=2)
+plotshape(longCondition, title="BUY", style=shape.labelup, text="BUY", location=location.belowbar, color=color.green, textcolor=color.white)
+plotshape(shortCondition, title="SELL", style=shape.labeldown, text="SELL", location=location.abovebar, color=color.red, textcolor=color.white)

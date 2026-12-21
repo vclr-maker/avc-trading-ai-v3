@@ -1,110 +1,125 @@
-import streamlit as st
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
+import html
 from datetime import datetime
+from pathlib import Path
+
+import streamlit as st
+import streamlit.components.v1 as components
+
 from data import ASSETS, download_market_data
 from indicators import add_indicators, build_signal
 from news import get_market_news
 from risk import calculate_risk
 
-st.set_page_config(page_title="AVC TRADING AI V3", page_icon="📊", layout="wide")
-st.title("📊 AVC TRADING AI V3")
-st.caption("Android uyumlu piyasa analiz paneli | Analiz modu | Otomatik emir kapalı")
+st.set_page_config(page_title="AVC TRADING AI V3", page_icon="📈", layout="wide")
+st.markdown("""
+<style>
+:root { color-scheme: dark; }
+.stApp { background: #0b1220; }
+[data-testid="stHeader"] { background: rgba(11,18,32,.92); }
+[data-testid="stMetric"] { background:#111c2e; border:1px solid #25344b; padding:12px; border-radius:12px; }
+.block-container { padding-top:1.1rem; padding-bottom:2rem; max-width:1500px; }
+.tv-wrap { border:1px solid #26364d; border-radius:14px; overflow:hidden; background:#0b1220; }
+.small-note { color:#9aa9bd; font-size: .82rem; }
+</style>
+""", unsafe_allow_html=True)
 
-st.warning(
-    "Veriler Yahoo Finance vadeli işlem sembollerinden gelir; Exbina CFD kotasyonu değildir. "
-    "Gecikme ve veri kesintisi olabilir. İşlem öncesinde aracı kurum fiyatını kontrol edin."
-)
+st.title("📈 AVC TRADING AI V3")
+st.caption("TradingView grafik + AVC analiz paneli | Android uyumlu | Yalnızca analiz — otomatik emir kapalı")
+
+TV_ASSETS = {
+    "Altın (XAUUSD)": {"tv": "OANDA:XAUUSD", "analysis": "GC=F", "url": "https://www.tradingview.com/chart/?symbol=OANDA%3AXAUUSD"},
+    "Gümüş (XAGUSD)": {"tv": "OANDA:XAGUSD", "analysis": "SI=F", "url": "https://www.tradingview.com/chart/?symbol=OANDA%3AXAGUSD"},
+    "WTI Petrol": {"tv": "TVC:USOIL", "analysis": "CL=F", "url": "https://www.tradingview.com/chart/?symbol=TVC%3AUSOIL"},
+    "Brent Petrol": {"tv": "TVC:UKOIL", "analysis": "BZ=F", "url": "https://www.tradingview.com/chart/?symbol=TVC%3AUKOIL"},
+}
+TIMEFRAMES = {"1 Dakika": "1", "5 Dakika": "5", "15 Dakika": "15", "30 Dakika": "30", "1 Saat": "60", "4 Saat": "240", "Günlük": "1D", "Haftalık": "1W"}
 
 with st.sidebar:
     st.header("Piyasa")
-    asset_label = st.selectbox("Enstrüman", list(ASSETS))
-    timeframe = st.selectbox("Zaman dilimi", ["15 Dakika", "1 Saat", "Günlük"])
-    lookback = st.selectbox("Veri aralığı", ["1 Ay", "3 Ay", "6 Ay", "1 Yıl"], index=1)
-    if st.button("Veriyi yenile", use_container_width=True):
-        download_market_data.clear()
-        get_market_news.clear()
-        st.rerun()
-
+    asset_label = st.selectbox("Enstrüman", list(TV_ASSETS.keys()), index=0)
+    timeframe_label = st.selectbox("Grafik zaman dilimi", list(TIMEFRAMES.keys()), index=2)
+    st.caption("Grafik TradingView tarafından sağlanır. Sembolün veri sağlayıcısını grafiğin üst kısmından değiştirebilirsin.")
     st.divider()
-    st.header("Risk hesaplayıcı")
+    st.header("AVC risk hesaplayıcı")
     balance = st.number_input("Bakiye (USD)", min_value=1.0, value=840.0, step=10.0)
     risk_pct = st.number_input("Risk (%)", min_value=0.01, max_value=5.0, value=0.25, step=0.05)
     stop_distance = st.number_input("Stop mesafesi (fiyat birimi)", min_value=0.0001, value=5.0, step=0.1)
-    unit_value = st.number_input(
-        "1 lot için 1 fiyat biriminin USD değeri",
-        min_value=0.0001, value=100.0, step=1.0,
-        help="Örnek varsayımdır. Broker kontrat/tick değerinden doğrulayın."
-    )
+    unit_value = st.number_input("1 lot için 1 fiyat biriminin USD değeri", min_value=0.0001, value=100.0, step=1.0,
+        help="Örnek varsayımdır. Broker kontrat/tick değerinden doğrulayın.")
     risk = calculate_risk(balance, risk_pct, stop_distance, unit_value)
     st.metric("Risk bütçesi", f"${risk['risk_cash']:.2f}")
     st.metric("Teorik lot", f"{risk['lot']:.4f}")
-    st.caption("Lot hesabı yalnızca girilen varsayımlara dayanır; broker sözleşme özellikleri doğrulanmadan kullanılmamalıdır.")
+    st.caption("Teorik hesap. Broker minimum lot, kontrat büyüklüğü ve tick değeri doğrulanmadan işlem boyutu olarak kullanmayın.")
 
-symbol = ASSETS[asset_label]
-raw, note = download_market_data(symbol, timeframe, lookback)
+asset = TV_ASSETS[asset_label]
+symbol = asset["tv"]
+interval = TIMEFRAMES[timeframe_label]
+
+st.markdown(f"### {asset_label} · TradingView grafiği")
+chart_html = f'''<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;background:#0b1220;">
+<script type="module" src="https://widgets.tradingview-widget.com/w/en/tv-advanced-chart.js"></script>
+<tv-advanced-chart symbol="{html.escape(symbol)}" interval="{html.escape(interval)}" theme="dark" autosize="true" style="width:100%;height:640px;display:block;"></tv-advanced-chart>
+</body></html>'''
+components.html(chart_html, height=650, scrolling=False)
+st.markdown(f'<div class="small-note">Grafik sembolü: <b>{html.escape(symbol)}</b> · Kaynak: TradingView · <a href="{asset["url"]}" target="_blank" rel="noopener">TradingView Supercharts\'ta aç</a></div>', unsafe_allow_html=True)
+st.caption("TradingView widget fiyat ve grafik gösterimidir. Gömülü widget'ın OHLC verisi Python analiz motoruna aktarılmaz. Pine Editor ve Strategy Tester, TradingView Supercharts üzerinde kullanılır.")
+
+st.divider()
+st.subheader("AVC analiz paneli")
+st.warning("Şeffaf veri ayrımı: Aşağıdaki otomatik göstergeler ve BUY/SELL/WAIT değerlendirmesi mevcut projedeki Yahoo Finance vadeli işlem verisiyle hesaplanır; TradingView grafiğiyle aynı sembol/veri akışı olmak zorunda değildir.")
+
+analysis_symbol = asset["analysis"]
+analysis_name = {"GC=F": "Altın vadeli (GC=F)", "SI=F": "Gümüş vadeli (SI=F)", "CL=F": "WTI vadeli (CL=F)", "BZ=F": "Brent vadeli (BZ=F)"}[analysis_symbol]
+analysis_timeframe = "15 Dakika" if timeframe_label in ("1 Dakika", "5 Dakika", "15 Dakika", "30 Dakika") else ("1 Saat" if timeframe_label in ("1 Saat", "4 Saat") else "Günlük")
+lookback = "3 Ay"
+
+with st.spinner("AVC teknik göstergeleri hesaplanıyor..."):
+    raw, note = download_market_data(analysis_symbol, analysis_timeframe, lookback)
 
 if raw.empty:
-    st.error("Veri alınamadı. Biraz sonra tekrar deneyin veya farklı zaman dilimi seçin.")
-    st.caption(note)
-    st.stop()
-
-df = add_indicators(raw)
-if df.empty:
-    st.error("Gösterge hesaplamak için yeterli veri bulunamadı.")
-    st.stop()
-
-last = df.iloc[-1]
-signal, score, reason = build_signal(last)
-price = float(last["Close"])
-previous = float(df["Close"].iloc[-2]) if len(df) > 1 else price
-change = price - previous
-change_pct = change / previous * 100 if previous else 0
-
-a, b, c, d = st.columns(4)
-a.metric("Son fiyat", f"{price:,.2f}", f"{change:+.2f} ({change_pct:+.2f}%)")
-b.metric("Teknik görünüm", signal, f"Puan: {score:+d}")
-c.metric("RSI (14)", f"{last['RSI']:.1f}")
-d.metric("ATR (14)", f"{last['ATR']:.2f}")
-
-st.subheader(f"{asset_label} · {timeframe}")
-fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.05, row_heights=[0.72, 0.28])
-fig.add_trace(go.Candlestick(
-    x=df.index, open=df["Open"], high=df["High"], low=df["Low"], close=df["Close"], name="Fiyat"
-), row=1, col=1)
-for col, label in [("EMA20", "EMA 20"), ("EMA50", "EMA 50"), ("EMA200", "EMA 200")]:
-    fig.add_trace(go.Scatter(x=df.index, y=df[col], name=label), row=1, col=1)
-fig.add_trace(go.Scatter(x=df.index, y=df["BB_UPPER"], name="Bollinger üst", line=dict(dash="dot")), row=1, col=1)
-fig.add_trace(go.Scatter(x=df.index, y=df["BB_LOWER"], name="Bollinger alt", line=dict(dash="dot")), row=1, col=1)
-fig.add_trace(go.Scatter(x=df.index, y=df["RSI"], name="RSI"), row=2, col=1)
-fig.add_hline(y=70, line_dash="dash", row=2, col=1)
-fig.add_hline(y=30, line_dash="dash", row=2, col=1)
-fig.update_layout(height=620, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10))
-st.plotly_chart(fig, use_container_width=True)
-
-recent = df.tail(20)
-support = float(recent["Low"].min())
-resistance = float(recent["High"].max())
-x, y, z = st.columns(3)
-x.metric("Yakın destek · 20 bar", f"{support:,.2f}")
-y.metric("Yakın direnç · 20 bar", f"{resistance:,.2f}")
-z.metric("MACD", f"{last['MACD']:.4f}")
-
-if signal == "BUY":
-    st.success("BUY eğilimli teknik görünüm. Bu bir emir veya garanti değildir.")
-elif signal == "SELL":
-    st.error("SELL eğilimli teknik görünüm. Bu bir emir veya garanti değildir.")
+    st.info("AVC hesaplama verisi şu anda alınamadı. TradingView grafiği bundan bağımsız olarak görüntülenebilir.")
 else:
-    st.info("WAIT: Göstergeler net yön birliği oluşturmuyor.")
-st.write(reason)
+    df = add_indicators(raw)
+    if not df.empty:
+        last = df.iloc[-1]
+        signal, score, reason = build_signal(last)
+        price = float(last["Close"])
+        previous = float(df["Close"].iloc[-2]) if len(df) > 1 else price
+        change = price - previous
+        change_pct = change / previous * 100 if previous else 0
+        a, b, c, d = st.columns(4)
+        a.metric("AVC hesaplama fiyatı", f"{price:,.2f}", f"{change:+.2f} ({change_pct:+.2f}%)")
+        b.metric("Teknik görünüm", signal, f"Puan: {score:+d}")
+        c.metric("RSI (14)", f"{last['RSI']:.1f}")
+        d.metric("ATR (14)", f"{last['ATR']:.2f}")
+        recent = df.tail(20)
+        x, y, z = st.columns(3)
+        x.metric("Yakın destek · 20 bar", f"{float(recent['Low'].min()):,.2f}")
+        y.metric("Yakın direnç · 20 bar", f"{float(recent['High'].max()):,.2f}")
+        z.metric("MACD", f"{last['MACD']:.4f}")
+        if signal == "BUY": st.success("BUY eğilimli teknik görünüm. Emir değildir, garanti değildir.")
+        elif signal == "SELL": st.error("SELL eğilimli teknik görünüm. Emir değildir, garanti değildir.")
+        else: st.info("WAIT: Göstergeler net yön birliği oluşturmuyor.")
+        st.write(reason)
+        with st.expander("Son gösterge değerleri"):
+            st.dataframe(df[["Close", "EMA20", "EMA50", "EMA200", "RSI", "MACD", "ATR"]].tail(10), use_container_width=True)
+        st.caption(f"AVC hesaplama veri kaynağı: {analysis_name} · {note}")
 
-with st.expander("Son gösterge değerleri"):
-    st.dataframe(df[["Close", "EMA20", "EMA50", "EMA200", "RSI", "MACD", "ATR"]].tail(10), use_container_width=True)
+st.divider()
+st.subheader("TradingView stratejisi · Pine Script")
+st.write("Aşağıdaki örnek stratejiyi TradingView Supercharts içindeki Pine Editor'a kopyalayıp grafiğe ekleyebilirsin. Önce geçmiş veride Strategy Tester ile test et; gerçek emir göndermez.")
+pine_path = Path(__file__).parent / "strategies" / "avc_ema_rsi_atr_strategy.pine"
+pine_code = pine_path.read_text(encoding="utf-8") if pine_path.exists() else "Strateji dosyası bulunamadı."
+st.code(pine_code, language="pine")
+col1, col2 = st.columns(2)
+col1.link_button("TradingView Supercharts'ı aç", asset["url"], use_container_width=True)
+col2.download_button("Pine Script dosyasını indir", pine_code, file_name="AVC_EMA_RSI_ATR_Strategy.pine", mime="text/plain", use_container_width=True)
+st.caption("Pine stratejileri TradingView hesabında Pine Editor'a eklenir. Gömülü grafikte Pine Editor/Strategy Tester çalışmaz. Strateji geçmiş performansı gelecekteki sonucu garanti etmez.")
 
-st.caption(note)
 st.divider()
 st.subheader("Küresel piyasa haber akışı")
-st.caption("RSS başlıkları otomatik doğrulanmış işlem sinyali değildir.")
+st.caption("Haber başlıkları bilgi amaçlıdır; otomatik doğrulanmış işlem sinyali değildir.")
 news = get_market_news()
 if news:
     for item in news:
@@ -113,8 +128,5 @@ else:
     st.info("Haber akışı şu anda alınamadı; daha sonra yeniden deneyin.")
 
 st.divider()
-st.caption(f"Son sorgu: {datetime.now().strftime('%d.%m.%Y %H:%M:%S')} · AVC TRADING AI V3.0.0")
-st.caption(
-    "Yalnızca eğitim ve bilgilendirme amaçlıdır; yatırım tavsiyesi değildir. "
-    "MT5 bağlantısı, gerçek hesap erişimi ve otomatik emir gönderimi bulunmaz."
-)
+st.caption(f"Son sorgu: {datetime.now().strftime('%d.%m.%Y %H:%M:%S')} · AVC TRADING AI V3.1.0")
+st.caption("Analiz/eğitim amaçlıdır. MT5 bağlantısı, broker hesabı, gerçek hesap erişimi veya otomatik emir gönderimi yoktur.")
